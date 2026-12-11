@@ -229,6 +229,8 @@ test('report: a marked screenshot first, with a plain ↔ marked swap and a ligh
     record({ suite: 'ux', side: 'public', where: 'Home', check: 'visual: clipped', status: 'fail', evidence: [`${s}/ux-home-where-clipped.png`, `${s}/ux-home.png`] });
     record({ suite: 'audit', side: 'public', where: 'Cart', check: 'overlap', status: 'warn', evidence: [`${s}/marked-2-cart.png`] });
     record({ suite: 'audit', side: 'public', where: 'Shop', check: 'radius', status: 'warn', evidence: [`${s}/consistency-radius.png`] });
+    record({ suite: 'audit', side: 'public', where: 'all', check: 'colours', status: 'warn', evidence: [`${s}/marked-3-all.png`, `${s}/consistency-colours.png`] });
+    record({ suite: 'usability', side: 'public', where: 'Buy', check: 'task completed', status: 'fail', evidence: [`${s}/marked-4-buy.png`, `${s}/clickstream-buy.png`, `${s}/task-buy-3.png`] });
     write(dir, { base: 'http://localhost', started: Date.now() });
     const html = readFileSync(`${dir}/report.html`, 'utf8');
     const rows = html.split('<tr ').slice(1);
@@ -240,6 +242,9 @@ test('report: a marked screenshot first, with a plain ↔ marked swap and a ligh
     // No plain one to swap with, or nothing marked: no button.
     assert.ok(!row('Cart', 'overlap').includes('class="swap"') && row('Cart', 'overlap').includes('marked-2-cart.png'));
     assert.ok(!row('Shop', 'radius').includes('class="swap"'));
+    // A marked copy of a sheet or a click path, which carry marks of their own, has no plain view, nor one of another image.
+    assert.ok(!row('all', 'colours').includes('class="swap"') && row('all', 'colours').indexOf('marked-3-all') < row('all', 'colours').indexOf('consistency-colours'));
+    assert.ok(!row('Buy', 'task completed').includes('class="swap"') && !row('Buy', 'task completed').includes('data-plain'));
     // The lightbox, and the links still work without the script.
     assert.ok(html.includes('<dialog id="lb"') && html.includes('lb.showModal()') && html.includes('target="_blank"'));
     const md = readFileSync(`${dir}/REPORT.md`, 'utf8');

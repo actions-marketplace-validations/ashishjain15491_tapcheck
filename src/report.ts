@@ -28,6 +28,8 @@ const ORDER = { fail: 0, warn: 1, info: 2, pass: 3 } as const;
 const cell = (s: string) => s.replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' '); // a backslash first, so `a\|b` stays one cell
 const isExpected = (f: Finding) => f.status === 'info' && !!f.detail?.startsWith('expected:');
 const MARKED = /(^|\/)marked-[^/]*\.png$|-where-[^/]*\.png$/;
+// Images tapcheck draws with marks of their own: a consistency sheet, a task's click path, an attention heatmap.
+const DRAWN = /(^|\/)(consistency-|clickstream-)[^/]*\.png$|-heatmap\.png$/;
 const png = (f: Finding) => f.evidence?.find((e) => /\.png$/.test(e));
 
 /**
@@ -88,12 +90,14 @@ export function write(dir: string, meta: { base: string; started: number; note?:
     const ev = (e: string) => (/\.png$/.test(e)
         ? ` <a href="${esc(rel(e))}" target="_blank" rel="noopener"><img src="${esc(rel(e))}" alt="evidence" loading="lazy"></a>`
         : ` <a href="${esc(rel(e))}">${esc(rel(e))}</a>`);
-    // A marked or Jev-boxed screenshot goes first, with a button (shown by the script) that swaps it with the plain one.
+    // A marked or Jev-boxed screenshot goes first, with a button (shown by the script) that swaps it with the plain one,
+    // the first screenshot after it that tapcheck didn't draw on.
     const evidence = (f: Finding) => {
         const all = f.evidence ?? [], mk = all.find((e) => MARKED.test(e)), plain = all.find((e) => /\.png$/.test(e) && !MARKED.test(e));
         if (!mk) return all.map(ev).join('');
         const rest = all.filter((e) => e !== mk).map(ev).join('');
-        if (!plain) return ev(mk) + rest;
+        // A marked copy of a drawn image has no plain view: the image it was drawn on carries marks already.
+        if (!plain || DRAWN.test(plain)) return ev(mk) + rest;
         return ` <span class="pm"><a href="${esc(rel(mk))}" target="_blank" rel="noopener"><img src="${esc(rel(mk))}" alt="evidence" loading="lazy" data-marked="${esc(rel(mk))}" data-plain="${esc(rel(plain))}"></a>`
             + `<button type="button" class="swap" hidden title="Swap the marked and the plain screenshot">plain ↔ marked</button></span>${rest}`;
     };
