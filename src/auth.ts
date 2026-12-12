@@ -91,7 +91,9 @@ export async function signIn(cfg: Config, side: Side): Promise<string | undefine
         if (!off(cfg, side, page.url())) {
             const shot = `${cfg.out}/login-${side.name}-failed.png`;
             await page.screenshot({ path: shot }).catch(() => {});
-            throw new Error(`Signing in as ${side.name} left the browser on ${page.url()} (see ${shot}). Check sides.${side.name}.login.form.`);
+            // The address without its query: a form sent by GET (its script not loaded yet) carries the password there.
+            const ended = new URL(page.url());
+            throw new Error(`Signing in as ${side.name} left the browser on ${ended.origin}${ended.pathname} (see ${shot}). Check sides.${side.name}.login.form.`);
         }
         await ctx.storageState({ path: file });
         return file;

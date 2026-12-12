@@ -15,11 +15,12 @@
  * interact.json records the controls, dialogs (by accessible name) and table controls that were exercised; the dialogs
  * and table controls also go into the side's hits.json, for the coverage map.
  *
- * Safety: never clicked are controls whose label matches the usability suite's UNSAFE words (delete, send, pay, sign
- * out…), links matching crawl.skip or leaving the app's host, unlabelled controls, and the submit button of a form that
- * POSTs. Native confirms are dismissed. A dialog form is submitted with invalid input only when that can't save: the
- * browser's validation refuses it, or the form doesn't POST. With interact.submit: true (and a local app, as for
- * app.reset) such forms are submitted anyway, and valid input after it: that changes data, so a throwaway database only.
+ * Safety: never clicked are controls any of whose names (text, aria-label, title) matches the usability suite's UNSAFE
+ * words (delete, send, pay, sign out…), links matching crawl.skip or leaving the app's host, unlabelled controls, and
+ * the submit button of a form that POSTs. Native confirms are dismissed. A dialog form is submitted with invalid input
+ * only when that can't save: the browser's validation refuses it (not skipped by the button's formnovalidate), or the
+ * form doesn't POST. With interact.submit: true (and a local app, as for app.reset) such forms are submitted anyway,
+ * and valid input after it: that changes data, so a throwaway database only.
  * ponytail: a button that saves on click through script alone can't be told from one that opens a menu; it is clicked.
  */
 import { writeFileSync } from 'node:fs';
@@ -48,10 +49,12 @@ const tag = (page: Page, own: string, skip: RegExp): Promise<Control[]> => page.
         el.removeAttribute('data-tapcheck');
         const r = el.getBoundingClientRect(), b = el as HTMLButtonElement;
         const label = (b.innerText || b.value || el.getAttribute('aria-label') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        // The words are tested against every name the control has: a 🗑 or ⏻ shown on screen hides an aria-label or title.
+        const names = [b.innerText, b.value, el.getAttribute('aria-label'), el.getAttribute('title')].filter(Boolean).join(' ');
         // A form's submit button (an untyped button of a form submits too) is left alone when the form POSTs.
         const submit = el.matches('button[type=submit], input[type=submit]') || (el.matches('button:not([type])') && !!b.form);
         const row = el.closest('tbody tr');
-        if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden' || !label || no.test(label) || b.disabled || el.getAttribute('aria-disabled') === 'true'
+        if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden' || !label || no.test(names) || b.disabled || el.getAttribute('aria-disabled') === 'true'
             || el.closest(`[aria-hidden=true], ${DIALOG}`) || (submit && (b.form?.method === 'post' || b.formMethod === 'post')) || row?.previousElementSibling) return;
         const a = el instanceof HTMLAnchorElement ? el : null;
         if (a && (a.host !== own || skipped.test(a.pathname) || a.hasAttribute('download'))) return;
@@ -99,18 +102,24 @@ async function probe(d: Locator, submit: boolean, wait: () => Promise<void>): Pr
     }
     if (!made) return [[CHECK, 'info', 'not tried: the form has no required, email or maxlength field to make invalid']];
     const button = form.locator('button[type=submit], input[type=submit], button:not([type])').filter({ visible: true }).last();
-    const label = (await button.count()) ? (await button.evaluate((b) => (b as HTMLButtonElement).innerText || (b as HTMLButtonElement).value)).replace(/\s+/g, ' ').trim() : '';
+    // The button's text, and every name it has: an icon's text hides its aria-label or title.
+    const via = (await button.count()) ? await button.evaluate((b) => { const x = b as HTMLButtonElement;
+        return { label: x.innerText || x.value, names: [x.innerText, x.value, x.getAttribute('aria-label'), x.getAttribute('title')].filter(Boolean).join(' '), skips: x.formNoValidate, method: x.getAttribute('formmethod') }; })
+        : { label: '', names: '', skips: false, method: null };
+    const label = via.label.replace(/\s+/g, ' ').trim(), unsafe = UNSAFE.test(via.names);
     const send = async () => { await (label ? button.click({ timeout: 3000 }) : form.evaluate((f) => (f as HTMLFormElement).requestSubmit())).catch(() => {}); await wait(); };
     // Refused by the browser itself, nothing can be sent, so any form may be tried. Otherwise only one that can't save.
-    const state = await form.evaluate((f) => ({ posts: (f as HTMLFormElement).method === 'post', blocked: !(f as HTMLFormElement).noValidate && !(f as HTMLFormElement).checkValidity() }));
-    if (!state.blocked && UNSAFE.test(label)) return [[CHECK, 'info', `not submitted: its button is "${label}"`]];
+    // A button with formnovalidate sends the form as it is, and its formmethod is the one that counts.
+    const state = await form.evaluate((f, via) => { const fm = f as HTMLFormElement;
+        return { posts: (via.method ?? fm.method).toLowerCase() === 'post', blocked: !fm.noValidate && !via.skips && !fm.checkValidity() }; }, via);
+    if (!state.blocked && unsafe) return [[CHECK, 'info', `not submitted: its button is "${label}"`]];
     if (!state.blocked && state.posts && !submit) return [[CHECK, 'info', 'not submitted: the form posts and only the app can refuse it (interact.submit: true tries it, on a throwaway database)']];
     await send();
     const open = await d.isVisible().catch(() => false);
     const err = open ? await errorState(d) : '';
     if (!err) return [[CHECK, 'fail', open ? 'none shown: no aria-invalid, no visible message, no browser validation message' : 'the invalid input was accepted: the dialog closed']];
     const out: [string, Status, string][] = [[CHECK, 'pass', err]];
-    if (!submit || UNSAFE.test(label)) return out;
+    if (!submit || unsafe) return out;
     // ponytail: text-like fields only; selects, checkboxes and pickers keep their values, so a form needing them is refused.
     for (const [n, f] of fields.entries()) {
         const k = await kind(f);
@@ -128,7 +137,8 @@ const tagTables = (page: Page) => page.evaluate((unsafe) => {
     const no = new RegExp(unsafe, 'i');
     const seen = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden'; };
     const text = (el: Element) => ((el as HTMLElement).innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-    const ok = (el: Element) => seen(el) && !no.test(text(el)) && !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true';
+    const names = (el: Element) => [(el as HTMLElement).innerText, el.getAttribute('aria-label'), el.getAttribute('title')].filter(Boolean).join(' ');
+    const ok = (el: Element) => seen(el) && !no.test(names(el)) && !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true';
     for (const a of ['table', 'sort', 'search', 'next', 'menu']) document.querySelectorAll(`[data-tapcheck-${a}]`).forEach((el) => el.removeAttribute(`data-tapcheck-${a}`));
     return [...document.querySelectorAll('table, [role=grid]')].filter(seen).slice(0, 3).map((t, k) => {
         t.setAttribute('data-tapcheck-table', String(k));

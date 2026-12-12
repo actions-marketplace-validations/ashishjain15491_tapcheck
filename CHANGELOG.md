@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Never-click holds for icons, more words and `formnovalidate`.** A control is skipped when any of its names (its
+  text, `aria-label` or `title`) is a destructive word, so a 🗑 named "Delete" or a ⏻ titled "Sign out" is no longer
+  clicked. The words now include buy, checkout, place order, close account, deactivate, terminate, wipe and empty
+  trash, and delete in the most common other languages. A dialog form whose button has `formnovalidate` sends even
+  when invalid, so it is no longer tried unless it doesn't POST or `interact.submit` is on.
+- **No password or token in a sign-in message.** A failed sign-in and an ended session name the page they ended on
+  without its query, so a form sent by GET before its script loaded no longer puts the password into findings.json,
+  REPORT.md, the job summary or the CI log.
+
 ## 0.1.6 (2026-12-12)
 
 Fewer false results, checked against a real app: Jev's overlap and cut boxes checked against what the page measures, a

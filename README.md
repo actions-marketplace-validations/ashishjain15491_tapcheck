@@ -197,8 +197,9 @@ holds every request as sent. Run against test data, since screenshots show whate
 
 ## Safety
 
-- The built-in suites only read, except `interact`, which clicks controls but never one labelled delete, send, pay,
-  sign out and the like, a theme switch, nor a form's submit. Run it against test data: a filter or toggle it clicks
+- The built-in suites only read, except `interact`, which clicks controls but never one named delete, send, pay, sign
+  out and the like (by its text, `aria-label` or `title`), a theme switch, nor the submit of a form that POSTs. A
+  button that saves through script alone can't be told apart and is clicked. Run it against test data: a filter or toggle it clicks
   stays changed if the app saves it on the server. The saved session keeps only the sign-in, so what it clicks in the
   browser isn't carried into later parts.
 - Flows are your own code and may change data; leave them out with `SKIP=flow`.

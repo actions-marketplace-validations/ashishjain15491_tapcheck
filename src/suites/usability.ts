@@ -17,7 +17,9 @@ import { ask, bad, BudgetReached, good, img, NO } from '../jev.ts';
 import { MAX_STEPS, SCROLL, TASK_Q } from '../questions.ts';
 
 const S = 'usability';
-export const UNSAFE = /\b(delete|remove|destroy|log ?out|sign out|send|publish|unpublish|pay|upgrade|downgrade|cancel|archive|disconnect|revoke|unsubscribe|reset|discard|take down|impersonat|dark mode|light mode|theme)/i;
+// Never clicked by any suite. Tested against every name a control has (its text, aria-label, title). The words other
+// than English are delete and remove in the languages apps are most often in; \b doesn't apply to them.
+export const UNSAFE = /\b(delete|remove|destroy|log ?out|sign out|send|publish|unpublish|pay|buy|purchase|check ?out|place (an |your )?order|upgrade|downgrade|cancel|archive|disconnect|revoke|unsubscribe|reset|discard|take down|deactivate|terminate|wipe|close (my |your |the )?account|empty (the )?(trash|bin)|impersonat|dark mode|light mode|theme)|löschen|entfernen|supprimer|eliminar|borrar|excluir|elimina|cancella|verwijder|usuń|удал|削除|删除|刪除|삭제/i;
 
 type Req = { method: string; url: string; status: number };
 type Click = { step: number; label: string; place: string; x: number; y: number; from: string; to: string; ms: number; dead: boolean; hesitation: number; shot: string; requests: Req[] };
@@ -34,24 +36,25 @@ const place = (c: { x: number; y: number }) => (c.y < 72 ? 'at the top of the sc
 async function options(r: Run, page: Page, vh: number, text: string | undefined, tried: Set<string>) {
     const visible = [];
     for (const h of await page.$$('a[href], button, [role=button], input:not([type=hidden]), select, textarea, summary')) if (await h.isVisible()) visible.push(h);
-    type C = { tag: string; label: string; icon: boolean; x: number; y: number; w: number; h: number; submit: boolean; hidden: boolean; covered: boolean; field: boolean; reads: boolean; path: string; typing?: boolean };
+    type C = { tag: string; label: string; names: string; icon: boolean; x: number; y: number; w: number; h: number; submit: boolean; hidden: boolean; covered: boolean; field: boolean; reads: boolean; path: string; typing?: boolean };
     const controls: C[] = await Promise.all(visible.map((h) => h.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const shown = ((el as HTMLElement).innerText || '').trim();
         const label = (shown || el.getAttribute('aria-label') || el.getAttribute('title') || (el as HTMLInputElement).placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        const names = [shown, el.getAttribute('aria-label'), el.getAttribute('title')].filter(Boolean).join(' '); // what UNSAFE is tested against
         const form = (el as HTMLInputElement).form; // also set for a control tied to a form by its form= attribute
         // A form's submit button (an untyped button of a form submits too) would save something, so it is never offered.
         const submit = el.matches('button[type=submit], input[type=submit], input[type=image]') || (el.matches('button:not([type])') && !!form);
         const field = el.matches('textarea, input:not([type]), input[type=text], input[type=search], input[type=email]');
         // Something else is on top at its centre (an open flyout, a sticky bar): a click there would never land.
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return { tag: el.tagName.toLowerCase(), label, icon: !shown && !el.matches('input, select, textarea'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), submit, hidden: !!el.closest('[aria-hidden=true]'), covered: !!top && !el.contains(top), field, reads: !form || form.method === 'get',
+        return { tag: el.tagName.toLowerCase(), label, names, icon: !shown && !el.matches('input, select, textarea'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), submit, hidden: !!el.closest('[aria-hidden=true]'), covered: !!top && !el.contains(top), field, reads: !form || form.method === 'get',
             path: el instanceof HTMLAnchorElement ? el.pathname : '' };
     })));
     const opts: Record<string, string> = {};
     const at: Record<string, { i: number; c: C }> = {};
     for (const [i, c] of controls.entries()) {
-        if (!c.label || c.hidden || c.covered || c.submit || c.y < 0 || c.y > vh || UNSAFE.test(c.label) || (c.path && r.cfg.crawl.skip.test(c.path))) continue;
+        if (!c.label || c.hidden || c.covered || c.submit || c.y < 0 || c.y > vh || UNSAFE.test(c.names) || (c.path && r.cfg.crawl.skip.test(c.path))) continue;
         // Enter in a field submits its form, so text is typed only outside a form or in one that reads (GET, as a search does).
         if (c.field && (!text || !c.reads)) continue;
         const k = slug(`${c.field ? 'type into ' : ''}${c.label} ${place(c)}`);

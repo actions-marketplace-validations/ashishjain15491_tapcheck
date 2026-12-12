@@ -4,8 +4,25 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { after, test } from 'node:test';
-import { closeBrowser, context, open, SessionExpired, type Run } from '../src/browser.ts';
+import { signIn } from '../src/auth.ts';
+import { closeBrowser, context, guard, open, SessionExpired, type Run } from '../src/browser.ts';
 import { check } from '../src/config.ts';
+
+test('sign-in: a failed sign-in or an ended session names the page without its query, so a password or token sent there stays out', async () => {
+    const tmp = mkdtempSync(`${tmpdir()}/tapcheck-signin-`);
+    // A form with no method sends by GET, as one does before its script loads: the password lands in the address.
+    const server = createServer((_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><html lang="en"><title>t</title><body><form action="/login"><input name="email"><input name="password" type="password"><button type="submit">Sign in</button></form></body></html>');
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    after(() => server.close());
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const cfg = check({ baseUrl: base, out: tmp, sides: { member: { login: { form: { url: '/login', fields: { email: 'a@example.test', password: 'Secret P@ss' } } } } } }, tmp);
+    await assert.rejects(signIn(cfg, cfg.sides[0]), (e: Error) => e.message.includes(`left the browser on ${base}/login (`) && !/password|Secret|P%40ss/.test(e.message));
+
+    const r = { cfg, side: cfg.sides[0] } as Run;
+    assert.throws(() => guard(r, '/orders', `${base}/login?token=abc123`), (e: Error) => e instanceof SessionExpired && e.message.includes(`${base}/login:`) && !e.message.includes('abc123'));
+});
 
 test('session: signedIn catches a sign-in form shown in place, and each context saves the session it ends with', async () => {
     const tmp = mkdtempSync(`${tmpdir()}/tapcheck-session-`);
