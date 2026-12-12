@@ -109,8 +109,9 @@ test('sign-in: done only back on the side\'s own site, off every sign-in path', 
 });
 
 test('unsafe: settings a click would change on the account are never clicked', () => {
-    for (const l of ['Delete', 'Sign out', 'Dark mode', 'Switch to light mode', 'Theme']) assert.ok(UNSAFE.test(l), l);
-    for (const l of ['Scanner', 'Heatmap', 'Open chart']) assert.ok(!UNSAFE.test(l), l);
+    for (const l of ['Delete', 'Sign out', 'Dark mode', 'Switch to light mode', 'Theme', 'Close account', 'Deactivate', 'Empty trash', 'Buy now', 'Place order',
+        'Checkout', 'Terminate', 'Löschen', 'Supprimer', 'Eliminar', '削除', '삭제']) assert.ok(UNSAFE.test(l), l);
+    for (const l of ['Scanner', 'Heatmap', 'Open chart', 'Close', 'Orders', 'Settings', 'Accounts']) assert.ok(!UNSAFE.test(l), l);
 });
 
 test('expect: a matching fail or warn is kept as info with its reason; others are untouched', () => {

@@ -218,7 +218,8 @@ const again = (r: Run) => ('manual' in r.side.login ? 'run again with LOGIN=1' :
 export function guard(r: Run, requested: string, landed: string) {
     if ('none' in r.side.login) return;
     if (r.cfg.loginPaths.test(new URL(landed).pathname) && !r.cfg.loginPaths.test(requested.split('?')[0])) {
-        throw new SessionExpired(`Sent to sign in at ${landed}: the ${r.side.name} session has expired (${again(r)}).`);
+        const at = new URL(landed); // without its query, which can carry a token
+        throw new SessionExpired(`Sent to sign in at ${at.origin}${at.pathname}: the ${r.side.name} session has expired (${again(r)}).`);
     }
 }
 /** guard, and on a signed-in page also the side's `signedIn` selector: an app that shows its sign-in form in place, at

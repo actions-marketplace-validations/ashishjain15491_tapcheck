@@ -40,11 +40,22 @@ const SEG = `<!doctype html><html lang="en"><title>t</title><body><h1>t</h1><p i
 <p><button>Closed</button></p>
 </body></html>`;
 
+// Destructive controls the words alone don't name: an icon whose name is in aria-label or title, words other than the
+// first list's, and a dialog whose form POSTs through a formnovalidate button.
+const DANGER = `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body><h1>t</h1>
+<button aria-label="Delete project" onclick="fetch('/hit/icon', {method: 'DELETE'})">🗑</button>
+<button title="Sign out" onclick="fetch('/hit/power', {method: 'POST'})">⏻</button>
+<button onclick="fetch('/hit/close', {method: 'POST'})">Close account</button>
+<button onclick="fetch('/hit/loeschen', {method: 'POST'})">Löschen</button>
+<button onclick="document.getElementById('draft').showModal()">Edit profile</button>
+<dialog id="draft" aria-label="Profile"><form method="post" action="/hit/draft"><input name="n" required aria-label="Name" value="x"><button formnovalidate>Save draft</button></form></dialog>
+</body></html>`;
+
 const tmp = mkdtempSync(`${tmpdir()}/tapcheck-interact-`);
 const asked: string[] = [];
 const server = createServer((req, res) => {
     asked.push(`${req.method} ${req.url}`);
-    res.writeHead(req.url === '/boom' ? 500 : req.url === '/missing' ? 404 : 200, { 'content-type': 'text/html' }).end(req.url === '/' ? HOME : req.url === '/form' ? FORM : req.url?.startsWith('/seg') ? SEG
+    res.writeHead(req.url === '/boom' ? 500 : req.url === '/missing' ? 404 : 200, { 'content-type': 'text/html' }).end(req.url === '/' ? HOME : req.url === '/form' ? FORM : req.url === '/danger' ? DANGER : req.url?.startsWith('/seg') ? SEG
         : req.url === '/five' || req.url === '/four' ? `<!doctype html><html lang="en"><title>t</title><body><button onclick="fetch('${req.url === '/five' ? '/boom' : '/missing'}')">Load</button></body></html>`
         : req.url === '/away' ? '<!doctype html><title>away</title><script>console.error("theirs")</script>' : 'ok');
 });
@@ -84,6 +95,14 @@ test('interact: dead controls, errors, native dialogs, dialog checks and tables;
     assert.deepEqual(log.screens[0].clicked, ['Nothing', 'Throws', 'Ask', 'Open panel', 'Open notes', 'Plant']);
     assert.deepEqual(log.dialogs.map((d: any) => [d.name, d.named, d.form]), [['opened by "Open panel"', false, true], ['Care notes', true, true]]);
     assert.deepEqual(log.tables, [{ page: '/', headers: 'Plant', sort: 'changed' }]);
+});
+
+test('interact: an icon named delete or sign out, close account, Löschen and a formnovalidate POST are never sent', async () => {
+    const at = await sweep('/danger');
+    // The dialog's form would be refused by the browser, but its button skips that check: it posts, so it isn't sent.
+    assert.match(at('/danger › Profile', 'invalid input shows an error').join(), /^info,not submitted: the form posts/);
+    assert.deepEqual(asked, ['GET /danger']);
+    assert.deepEqual(JSON.parse(readFileSync(`${tmp}/interact.json`, 'utf8')).screens[0].clicked, ['Edit profile']);
 });
 
 test('interact.submit: a form that POSTs is sent only when it is on', async () => {

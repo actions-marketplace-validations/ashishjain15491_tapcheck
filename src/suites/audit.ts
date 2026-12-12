@@ -334,7 +334,8 @@ const openers = (page: Page) => page.evaluate((unsafe) => {
         const label = (b.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
         const submit = el.matches('button[type=submit], input[type=submit]') || (el.matches('button:not([type])') && !!b.form);
         const leaves = el instanceof HTMLAnchorElement && !!el.getAttribute('href') && !el.getAttribute('href')!.startsWith('#'); // a link that goes somewhere
-        if (!label || no.test(label) || submit || leaves || b.disabled || el.getClientRects().length === 0) return '';
+        const names = [b.innerText, el.getAttribute('aria-label'), el.getAttribute('title')].filter(Boolean).join(' '); // an icon's text hides its name
+        if (!label || no.test(names) || submit || leaves || b.disabled || el.getClientRects().length === 0) return '';
         el.setAttribute('data-tapcheck-opener', String(i));
         return label;
     });

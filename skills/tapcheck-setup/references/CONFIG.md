@@ -168,10 +168,12 @@ design:
 ```
 
 `interact` clicks every safe control on the screens its side's crawl reached (`max` of them) and tries each dialog
-and table it finds. It never clicks a control whose label is a destructive or outbound word (delete, remove, send,
-publish, pay, cancel, sign out…), a link matching `crawl.skip` or leaving the app's host, a control with no label, or
+and table it finds. It never clicks a control any of whose names (its text, `aria-label` or `title`, so a 🗑 named "Delete"
+counts) is a destructive or outbound word (delete, remove, send, publish, pay, buy, cancel, close account, sign out…,
+and delete in the most common other languages), a link matching `crawl.skip` or leaving the app's host, a control with no label, or
 the submit button of a form that POSTs. A dialog's form is given invalid input and submitted only when that can't
-save anything: the browser's own validation refuses it, or the form doesn't POST. `submit: true` lifts that last
+save anything: the browser's own validation refuses it (a button with `formnovalidate` skips that, so its form
+counts as one that sends), or the form doesn't POST. `submit: true` lifts that last
 limit and then also submits valid input (`tapcheck 0`, `tapcheck-0@example.com`), so it **changes data**: set it only
 for a throwaway database you reset with `app.reset`. Like `RESET=1`, it is ignored unless the app is local or
 `app.allowRemoteReset` is true. A button that saves through script alone can't be told apart and is clicked either
