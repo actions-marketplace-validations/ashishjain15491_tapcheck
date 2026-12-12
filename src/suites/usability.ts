@@ -12,7 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Page, Response } from 'playwright';
 import { mainViewport, type Task } from '../config.ts';
-import { context, open, SessionExpired, settle, slug, type Run } from '../browser.ts';
+import { context, esc, launch, open, SessionExpired, settle, slug, type Run } from '../browser.ts';
 import { ask, bad, BudgetReached, good, img, NO } from '../jev.ts';
 import { MAX_STEPS, SCROLL, TASK_Q } from '../questions.ts';
 
@@ -22,7 +22,7 @@ const S = 'usability';
 export const UNSAFE = /\b(delete|remove|destroy|log ?out|sign out|send|publish|unpublish|pay|buy|purchase|check ?out|place (an |your )?order|upgrade|downgrade|cancel|archive|disconnect|revoke|unsubscribe|reset|discard|take down|deactivate|terminate|wipe|close (my |your |the )?account|empty (the )?(trash|bin)|impersonat|dark mode|light mode|theme)|löschen|entfernen|supprimer|eliminar|borrar|excluir|elimina|cancella|verwijder|usuń|удал|削除|删除|刪除|삭제/i;
 
 type Req = { method: string; url: string; status: number };
-type Click = { step: number; label: string; place: string; x: number; y: number; from: string; to: string; ms: number; dead: boolean; hesitation: number; shot: string; requests: Req[] };
+export type Click = { step: number; label: string; place: string; x: number; y: number; from: string; to: string; ms: number; dead: boolean; hesitation: number; shot: string; requests: Req[] };
 
 // ponytail: fixed bands, enough to tell two same-labelled controls apart; read the page's landmarks if this misnames them.
 const place = (c: { x: number; y: number }) => (c.y < 72 ? 'at the top of the screen' : c.x < 260 ? 'on the left side' : 'in the main area');
@@ -69,19 +69,20 @@ async function options(r: Run, page: Page, vh: number, text: string | undefined,
 }
 
 /** The clicks drawn over each step's screen: a numbered dot per click, red when nothing happened. */
-async function clickMap(page: Page, all: Click[], out: string) {
+export async function clickMap(page: Page, all: Click[], out: string) {
     const clicks = all.filter((c) => c.place); // scrolls have no spot to mark
     if (!clicks.length) return;
     const { width, height } = page.viewportSize()!;
-    const p = await page.context().newPage();
-    await p.setViewportSize({ width, height });
+    // Drawn in a context of its own, with no sign-in and no script: a label is the app's text, which anyone may have written.
+    const ctx = await (await launch()).newContext({ viewport: { width, height }, javaScriptEnabled: false });
+    const p = await ctx.newPage();
     const panes = clicks.map((c) => `<div style="position:relative;width:${width}px;height:${height}px;background:url(data:image/png;base64,${readFileSync(c.shot).toString('base64')}) 0 0/100% 100%">`
         + `<div style="position:absolute;left:${c.x - 14}px;top:${c.y - 14}px;width:28px;height:28px;border-radius:50%;background:${c.dead ? '#dc2626' : '#2563eb'};`
         + `color:#fff;font:bold 14px system-ui;display:grid;place-items:center;box-shadow:0 0 0 6px ${c.dead ? '#dc262655' : '#2563eb55'}">${c.step}</div>`
-        + `<div style="position:absolute;left:8px;top:8px;background:#111c;color:#fff;font:13px system-ui;padding:4px 8px;border-radius:4px">${c.step}. ${c.label} · ${c.ms} ms${c.dead ? ' · dead click' : ''}</div></div>`).join('');
+        + `<div style="position:absolute;left:8px;top:8px;background:#111c;color:#fff;font:13px system-ui;padding:4px 8px;border-radius:4px">${c.step}. ${esc(c.label)} · ${c.ms} ms${c.dead ? ' · dead click' : ''}</div></div>`).join('');
     await p.setContent(`<body style="margin:0">${panes}</body>`);
     await p.screenshot({ path: out, fullPage: true });
-    await p.close();
+    await ctx.close();
 }
 
 /** Why Playwright couldn't click or type: the first line, and the call log's reason (a cover, hidden, moving, disabled). */

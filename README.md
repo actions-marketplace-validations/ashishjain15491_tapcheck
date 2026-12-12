@@ -205,6 +205,9 @@ holds every request as sent. Run against test data, since screenshots show whate
 - Flows are your own code and may change data; leave them out with `SKIP=flow`.
 - `RESET=1` (`app.reset`) and `interact.submit: true` only run when the app is local.
 - Signed-in sessions are saved under `.tapcheck`; keep it out of git and shared artifacts.
+- A run folder holds screenshots of the signed-in app and, in `<side>/network.json`, the first 400 characters of
+  each API response, with values named like a token, password or session and any JWT masked. Treat it as test data:
+  on a public repository, anyone signed in to GitHub can download the Action's artifact.
 
 ## Contributing
 

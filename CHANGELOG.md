@@ -10,6 +10,13 @@
 - **No password or token in a sign-in message.** A failed sign-in and an ended session name the page they ended on
   without its query, so a form sent by GET before its script loaded no longer puts the password into findings.json,
   REPORT.md, the job summary or the CI log.
+- **An app's own text is never run.** A label drawn on a consistency sheet or a task's click path is escaped, the
+  sheet's colour swatches take only a colour's own characters, and the click path is drawn with no sign-in and no
+  script, so a label such as `<script …>` is shown as text.
+- **No tokens in network.json.** The response excerpts keep `"…"` for every value whose key names a token, secret,
+  password, session, cookie, credential or API key, and for any JWT.
+- **A `//` path doesn't end the run.** An outside URL whose path is `//` is answered by the stub instead of crashing
+  tapcheck with no report.
 
 ## 0.1.6 (2026-12-12)
 
