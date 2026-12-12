@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.6 (2026-12-12)
+
+Fewer false results, checked against a real app: Jev's overlap and cut boxes checked against what the page measures, a
+slow dialog judged once loaded, controls coloured by their data counted as one colour, warnings that read as unsure,
+and a report that shows the marked screenshot first with its plain one a click away.
 
 - **Plain means plain.** A marked copy of an image tapcheck draws itself (a consistency sheet, a task's click path, an
   attention heatmap) has no "plain ↔ marked" button: those images carry marks of their own, so the swap showed marks
