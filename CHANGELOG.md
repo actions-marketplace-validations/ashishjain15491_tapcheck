@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.7 (2026-12-14)
+
+Safer on an app other people write to: the fixes from a security audit. Never-click now reads every name a control
+has, no password, token or session value reaches a report or the run folder, an app's own text is never run while
+tapcheck draws its evidence, and one odd outside URL no longer ends a run.
 
 - **Never-click holds for icons, more words and `formnovalidate`.** A control is skipped when any of its names (its
   text, `aria-label` or `title`) is a destructive word, so a 🗑 named "Delete" or a ⏻ titled "Sign out" is no longer
