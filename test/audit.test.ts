@@ -100,7 +100,8 @@ let loads = 0;
 
 test('audit: an overlap that scrolling undoes is none, and dark mode is told by the large surfaces', async () => {
     const tmp = mkdtempSync(`${tmpdir()}/tapcheck-audit-`);
-    const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end(Object.hasOwn(PAGES, req.url!) ? PAGES[req.url!]() : ''); });
+    const pages = new Map(Object.entries(PAGES)); // a Map, so a path like /constructor finds no built-in method
+    const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end(pages.get(req.url!)?.() ?? ''); });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     after(async () => { await closeBrowser(); server.close(); });
     process.env.JEV = 'off';
