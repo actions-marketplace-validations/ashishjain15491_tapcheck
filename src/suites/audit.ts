@@ -23,7 +23,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from 'playwright';
 import { device, mainViewport, type Config } from '../config.ts';
-import { context, hashRoute, itemStarts, launch, marked, open, resolve, SessionExpired, settle, slices, slug, type Run, type Viewport } from '../browser.ts';
+import { context, esc, hashRoute, itemStarts, launch, marked, open, resolve, SessionExpired, settle, slices, slug, type Run, type Viewport } from '../browser.ts';
 import { ask, BudgetReached, img, looked, whyOff } from '../jev.ts';
 import { POPUP_VISUAL, VISUAL } from '../questions.ts';
 import { AXE, toMain } from './a11y.ts';
@@ -70,8 +70,8 @@ const SHEET_ROWS = 8;
 export async function sheet(file: string, title: string, rows: { file?: string; text: string; at?: string }[]) {
     const shown = rows.filter((x) => x.file && existsSync(x.file)).slice(0, SHEET_ROWS);
     if (!shown.length) return undefined;
-    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-    const swatches = (t: string) => (t.match(/(rgba?|color)\([^)]*\)/g) ?? []).map((c) => `<i style="display:inline-block;width:14px;height:14px;border:1px solid #999;border-radius:3px;vertical-align:-2px;margin:0 2px;background:${c}"></i>`).join('');
+    // Only a colour's own characters are taken, and escaped: a row's text holds the app's labels, which anyone may have written.
+    const swatches = (t: string) => (t.match(/(rgba?|color)\([\w\s.,%/#-]*\)/g) ?? []).map((c) => `<i style="display:inline-block;width:14px;height:14px;border:1px solid #999;border-radius:3px;vertical-align:-2px;margin:0 2px;background:${esc(c)}"></i>`).join('');
     const more = rows.length - shown.length;
     const page = await (await launch()).newPage({ viewport: { width: 960, height: 200 } });
     try {

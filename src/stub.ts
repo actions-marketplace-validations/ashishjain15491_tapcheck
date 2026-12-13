@@ -154,7 +154,9 @@ export async function start(cfg: NonNullable<Config['stub']>, out: string, root 
         const text = Buffer.concat(chunks).toString('utf8');
         let body: unknown = text;
         if (/json/.test(req.headers['content-type'] ?? '')) { try { body = JSON.parse(text); } catch { /* kept as text */ } }
-        const u = new URL(req.url ?? '/', 'http://stub');
+        // The path is the request's own, so // or //other.host/x stays a path; a target that isn't a URL gets a 400, not a crash.
+        const raw = req.url ?? '/', u = URL.parse(raw.startsWith('/') ? `http://stub${raw}` : raw);
+        if (!u) { send(res, 400, { error: 'tapcheck stub: not a URL' }); return; }
         const { host, path } = target(req.headers, u.pathname, port);
         const method = req.method ?? 'GET';
         if (!host && path.startsWith('/_tapcheck/')) { control(method, path, u.searchParams, body, res); return; } // not logged

@@ -36,10 +36,15 @@ function listen(r: Run, page: Page, current: () => string) {
             if (body === null || (body === '' && res.status() !== 204 && res.status() < 300 && !res.headers()['content-length'])) return; // unread: the page moved on first
             hit.bytes = body.length;
             if (/json/.test(ct) && body !== '') { try { hit.keys = keysOf(JSON.parse(body)) ?? undefined; hit.json = 'ok'; } catch { hit.json = 'invalid'; } }
-            hit.body = body.slice(0, 400);
+            hit.body = mask(body).slice(0, 400); // masked before the cut, so a cut can't leave half a token
         }
     });
 }
+
+/** A response with the value of every key named like a secret (token, password, session…) and every JWT replaced by "…". */
+export const mask = (body: string) => body
+    .replace(/("[^"\\]*(?:token|secret|passw|session|auth|cookie|credential|api.?key|private.?key|access.?key)[^"\\]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"…"')
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '…');
 
 export async function run(r: Run) {
     const S = 'crawl';
