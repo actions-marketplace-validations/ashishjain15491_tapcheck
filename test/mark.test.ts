@@ -145,7 +145,7 @@ test('marks in the measured suites: a failing or warning check that knows its el
     const off = run();
     assert.equal(off.cfg.marks, false);
     await crawl.run(off.r);
-    const plain = (l: Omit<Finding, 'side'>[]) => l.filter((f) => !/^loads under|crawl coverage/.test(f.check)).map((f) => [f.suite, f.where, f.check, f.status, f.check === 'page answers' ? '' : f.detail]);
+    const plain = (l: Omit<Finding, 'side'>[]) => l.filter((f) => !/^(loads under|LCP|CLS|INP) |crawl coverage/.test(f.check)).map((f) => [f.suite, f.where, f.check, f.status, f.check === 'page answers' ? '' : f.detail]);
     assert.deepEqual(plain(off.found), plain(on.found.filter((f) => f.suite === 'crawl')));
     assert.deepEqual(off.found.flatMap((f) => f.evidence ?? []).filter((e) => MARKED.test(e)), []);
 });

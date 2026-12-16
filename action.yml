@@ -27,6 +27,9 @@ inputs:
   changed:
     description: 'true runs only the parts whose files changed since each last passed. It needs the state file from an earlier run (<out>/state.json, restored with actions/cache) and a checkout with history; without the state file every part runs. base runs only the parts whose files the pull request changed, compared with its base branch (fetched if missing; check out with fetch-depth: 0). Any other value is a git ref to compare with the same way.'
     default: 'false'
+  baseline:
+    description: "A findings.json (or run folder) from an earlier run, main's say, relative to working-directory. A fail or warning it already had is known: listed, but it doesn't fail the step. A missing file means every finding counts. README has a recipe that keeps main's in the Actions cache."
+    default: ''
   jev-budget:
     description: The most to spend on Jev in this run, in US dollars. Empty uses jev.budget from the config (default 1).
     default: ''
@@ -67,6 +70,7 @@ runs:
         SKIP: ${{ inputs.skip }}
         INPUT_CHANGED: ${{ inputs.changed }}
         INPUT_JEV_BUDGET: ${{ inputs.jev-budget }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
       run: |
         case "$INPUT_CHANGED" in
           true) export CHANGED=1 ;;
@@ -78,6 +82,7 @@ runs:
           *) export CHANGED="$INPUT_CHANGED" ;;
         esac
         if [ -n "$INPUT_JEV_BUDGET" ]; then export JEV_BUDGET="$INPUT_JEV_BUDGET"; fi
+        if [ -n "$INPUT_BASELINE" ]; then export BASELINE="$INPUT_BASELINE"; fi
         set +e
         node "$GITHUB_ACTION_PATH/dist/cli.js" | tee "$RUNNER_TEMP/tapcheck.log"
         code=${PIPESTATUS[0]}

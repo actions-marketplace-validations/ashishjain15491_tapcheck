@@ -1,7 +1,8 @@
 /*
  * Interaction sweep (measured, no Jev). On each screen the crawl reached (at most interact.max), on the first
  * desktop-sized viewport:
- * - clicks every safe visible control (buttons, tabs, disclosures, in-app links) and checks that nothing breaks: no page
+ * - clicks every safe visible control (buttons, tabs, disclosures, in-app links) and checks that nothing breaks (and how
+ *   fast the slowest click is answered: INP, a Core Web Vital): no page
  *   or console error (the browser's console line about a 5xx of the app aside: that is the next check), no 5xx from the app, no native alert/confirm/prompt, and that the click did something (the DOM or
  *   the address changed, a request went out, something opened); a control that does nothing is a warning, reported once
  *   per run with the screens it is on. The one already selected (aria-selected, aria-pressed, aria-checked, aria-current,
@@ -26,7 +27,7 @@
 import { writeFileSync } from 'node:fs';
 import type { Locator, Page } from 'playwright';
 import { isLocal, mainViewport } from '../config.ts';
-import { context, hashRoute, host, marked, site, open, reach, SessionExpired, watch, type Run } from '../browser.ts';
+import { context, hashRoute, host, marked, site, open, reach, SessionExpired, vital, VITALS, watch, type Run } from '../browser.ts';
 import type { Finding } from '../report.ts';
 import { UNSAFE } from './usability.ts';
 
@@ -168,6 +169,7 @@ export async function run(r: Run) {
     const dialogs = new Set<string>(), tables = new Set<string>(), followed = new Set<string>(); // each dialog, table and link once per run
     const ctx = await context(r, mainViewport(r.cfg));
     const page = await ctx.newPage();
+    await page.addInitScript(VITALS);
 
     // What a click set off, collected until drain() files it under the control's label.
     const seen = { errors: watch(page, r.side.baseUrl), bad: [] as string[], natives: [] as string[], requests: 0, popups: 0 };
@@ -199,7 +201,9 @@ export async function run(r: Run) {
         await wait();
         const mutations = await page.evaluate(() => (window as any).__tapcheck as number | undefined).catch(() => undefined);
         const moved = page.url().replace(/#$/, '') !== from.replace(/#$/, '');
-        return { on, mutations, did: mutations !== 0 || moved || !!seen.requests || !!seen.natives.length || !!seen.popups };
+        // The slowest interaction on this document so far; 0 after a click that loaded another (its timing went with the old one).
+        const inp = await page.evaluate(() => (window as any).__tapcheckVitals?.inp as number | undefined).catch(() => undefined) ?? 0;
+        return { on, mutations, inp, did: mutations !== 0 || moved || !!seen.requests || !!seen.natives.length || !!seen.popups };
     };
     const deadOn = new Map<string, string[]>(); // each dead label and the screens it is on: reported once, on the first
     const idle: { path: string; labels: string[]; known: string[]; shot?: string }[] = []; // per screen: the dead labels first found there, and those found before
@@ -209,6 +213,7 @@ export async function run(r: Run) {
             // On a hash-routed screen a new hash is another screen; elsewhere a hash is a place on the same page.
             const still = (u: string) => (hashRoute(path) ? u : u.split('#')[0]);
             const broke: string[] = [], failed: string[] = [], native: string[] = [], dead: string[] = [], clicked: string[] = [];
+            let slowest = 0; // ms, the slowest click's response on this screen: its INP
             const who = { broke: [] as string[], failed: [] as string[], native: [] as string[] }; // the labels behind those lists, for a marked screenshot
             const drain = (label: string) => {
                 // The browser's own console line for a 5xx of the app is the same failure as the 5xx: it is counted once, there.
@@ -232,6 +237,7 @@ export async function run(r: Run) {
                     if (!p) continue; // covered or gone: not clicked
                     const { mutations } = p;
                     clicked.push(c.label);
+                    slowest = Math.max(slowest, p.inp);
                     if (!p.did && !p.on) dead.push(c.label);
 
                     const d = still(page.url()) === still(home) ? await shown(page) : null;
@@ -325,6 +331,7 @@ export async function run(r: Run) {
                 };
                 await rec('clicks raise no page or console errors', broke.length ? 'fail' : 'pass', broke.slice(0, 4).join(' | ') || `${clicked.length} control(s) clicked`, who.broke, 'raised an error');
                 await rec('clicks set off no 5xx', failed.length ? 'fail' : 'pass', failed.slice(0, 4).join('; ') || undefined, who.failed, 'set off a 5xx');
+                if (clicked.length) { const v = vital('INP', slowest); r.record({ suite: S, where: path, ...v, detail: slowest ? `${v.detail}, the slowest of ${clicked.length} click(s)` : `every click under 16 ms` }); }
                 await rec('no native alert, confirm or prompt', native.length ? 'fail' : 'pass', native.slice(0, 4).join('; ') || undefined, who.native, 'opened a native dialog');
                 // Recorded when the run ends: a label dead on every screen (a status pill in the header) is one finding, on the first.
                 const labels = dead.filter((l) => !deadOn.has(l));

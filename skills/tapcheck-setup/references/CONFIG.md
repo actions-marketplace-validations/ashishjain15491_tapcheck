@@ -238,6 +238,8 @@ routes: ./bin/routes-json
 ```
 
 A gate passes on exit 0; `warn: true` turns a failure into a warning; `timeout` is in seconds (default 600).
+A failing gate runs once more (not one that timed out): passing the second time makes it a warning that starts
+`flaky:` with the first failure. `rerun: false` keeps it to one run, for a gate that is slow or changes something.
 `routes` is any command printing JSON `[{"method": "GET", "path": "/orders/{id}", "auth": true}]`. `method` may be
 `"GET|HEAD"` or a list; `auth` is optional. Path parameters in any of these styles: `{id}` `{id?}` `<int:pk>` `<pk>`
 `:id` `(.:format)` `*splat`. Routes written as regular expressions aren't understood: leave them out. With routes, the
@@ -351,7 +353,10 @@ says `"type": "commonjs"`, name them `.mts` or `.mjs`); each is its own part, `f
 suites, a flow may submit forms and change data, so it belongs with `app.reset` and `RESET=1`. A flow that takes longer
 than its `timeout` (seconds in the flow's export, default 3600) fails and the run goes on: what it still does after that
 is not recorded, `t.signal` is aborted, its pages are closed, and what it handed to `t.cleanup(fn)` runs (also when it
-ends normally), so a flow that changes shared state can put it back. A cleanup that needs a page takes a new one with
+ends normally), so a flow that changes shared state can put it back. A flow that fails runs once more, after its cleanups,
+with its screenshots under `<side>/rerun/`: passing the second time turns the first run's failures into warnings that
+start `flaky:`; failing again, the second run's findings stand. `rerun: false` in its export runs it once, for a flow
+whose second run would repeat what it changed (an order placed, an email sent). A cleanup that needs a page takes a new one with
 `t.page()`, since a page it captured from the flow is closed by then.
 
 `parallel: 4` (or `PARALLEL=4` for one run) runs up to four of a side's flows at once, each in its own browser
@@ -443,6 +448,7 @@ check off for the run. The sign-in browser of a `form` login doesn't get these s
 | `ONLY=crawl,a11y` | only these parts: part names or tags, comma-separated; `flow-*` style prefixes work |
 | `SKIP=jev` | take parts out again (contract, security and interact still bring their side's crawl) |
 | `PARALLEL=4` | run up to 4 flows of a side at once (overrides `parallel`); a `serial: true` flow runs alone |
+| `BASELINE=base/findings.json` | a fail or warning that earlier run (main's, say) already had, as bad or worse, is known: an info row reading `known: in the baseline (was …)` that doesn't fail the run; a new one, or a warning that is now a fail, still fails. A run folder works too; a missing file means every finding counts. Matched by suite, side, screen and check. This run's `findings.json` can be the next baseline |
 | `LIST=1` | print the parts and their tags, mark what would run, and exit |
 | `CHANGED=1` | of the chosen parts, only those whose files changed since each last passed (needs git) |
 | `CHANGED=origin/main` | of the chosen parts, only those whose files changed since the branch point with that git ref: QA for a pull request (needs the ref fetched) |

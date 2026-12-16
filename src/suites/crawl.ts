@@ -1,7 +1,7 @@
 /*
  * End-to-end crawl (measured, no Jev). Breadth-first from the side's screens (or / when none are configured) through every
  * in-app link they show, two levels deep and at most crawl.max pages: each page's status, load time (to the load event, not
- * to the quiet network the crawl then waits for), console and page
+ * to the quiet network the crawl then waits for), LCP and CLS (Core Web Vitals, as tapcheck's browser measures them), console and page
  * errors, broken images, links that answer 4xx/5xx, form fields without a label, and every request the page made (kept for
  * the contract and security suites). GET only: links matching crawl.skip (sign out, delete, export…) are never followed.
  * With a `routes` command, the app's parameterless GET routes fill what the links leave of crawl.max (one this side is
@@ -11,7 +11,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import type { Page, Request, Response } from 'playwright';
-import { abs, context, facts, here, host, load, marked, reachHash, signedIn, site, watch, type Hit, type Run } from '../browser.ts';
+import { abs, context, facts, here, host, load, marked, reachHash, signedIn, site, vital, VITALS, watch, type Hit, type Run } from '../browser.ts';
 import { coverage, hasParams, routes } from '../routes.ts';
 
 const SLOW_MS = 3000;
@@ -54,6 +54,7 @@ export async function run(r: Run) {
     const signedOut = 'none' in r.side.login;
     const ctx = await context(r, r.cfg.viewports[0]);
     const page = await ctx.newPage();
+    await page.addInitScript(VITALS);
     let current = '';
     listen(r, page, () => current);
     const errors = watch(page);
@@ -110,6 +111,10 @@ export async function run(r: Run) {
             const where = path;
             r.record({ suite: S, where, check: 'page answers', status: st >= 200 && st < 400 ? 'pass' : 'fail', detail: `${st}${finalPath !== path.split('?')[0].replace(/#$/, '') ? ` → ${finalPath}` : ''}` });
             r.record({ suite: S, where, check: `loads under ${SLOW_MS} ms`, status: ms < SLOW_MS ? 'pass' : 'warn', detail: `${ms} ms` });
+            // LCP and CLS as the page loaded and settled; a page that painted nothing (an empty one) has no LCP to report.
+            const v = await page.evaluate(() => (window as any).__tapcheckVitals as { lcp: number; cls: number } | undefined).catch(() => undefined);
+            if (v?.lcp) r.record({ suite: S, where, ...vital('LCP', v.lcp) });
+            if (v) r.record({ suite: S, where, ...vital('CLS', v.cls) });
             r.record({ suite: S, where, check: 'no console or page errors', status: errors.length ? 'fail' : 'pass', detail: errors.slice(0, 3).join(' | ') || undefined });
             // MARK=1: the elements a failing check tagged while it measured, boxed on the page as it is now.
             const shot = async (check: string, detail: string, tag: string) => { const m = r.cfg.marks ? await marked(r, page, `crawl ${where} ${check}`, { status: 'fail', title: check, detail: `${where} · ${detail}`, of: { suite: S, where } }, [{ target: `[data-tapcheck-mark-${tag}]` }]) : undefined; return m ? [m] : undefined; };

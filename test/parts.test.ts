@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build, changedParts, mark, pool, resetDue, select, snapshot, withNeeds, type State } from '../src/parts.ts';
+import type { Finding } from '../src/report.ts';
 
 const PARTS = build(['customer', 'staff']);
 const names = (only: string, skip = '') => withNeeds(PARTS, select(PARTS, only ? only.split(',') : [], skip ? skip.split(',') : [])).map((p) => p.name);
@@ -107,7 +108,7 @@ test('cli: LIST shows the code and flow parts; a code-only run starts no app and
     assert.ok(!existsSync(`${cwd}/started.txt`), 'app.start never ran');
     const out = execFileSync('sh', ['-c', 'cat .tapcheck/run-*/findings.json'], { cwd, encoding: 'utf8' });
     assert.deepEqual(JSON.parse(out).map((f: any) => [f.suite, f.side, f.check, f.status, f.detail]),
-        [['code', '', 'sees the stub', 'pass', undefined], ['code', '', 'lint', 'fail', 'exit 1: two problems']]);
+        [['code', '', 'sees the stub', 'pass', undefined], ['code', '', 'lint', 'fail', 'exit 1: two problems (failed twice)']]);
 });
 
 test('cli: the app is stopped with the workers its start left behind, and app.stop runs only after tapcheck started it', async () => {
@@ -310,5 +311,38 @@ export default { name: '${name}', serial: ${serial}, run: async (t) => {
         assert.deepEqual(log.slice(4), ['+m', '-m', '+z', '-z'], 'm ran alone, after both');
         assert.match(run.out, /\[flow-a\] ✓ wait/);
         assert.match(run.out, /flow-b done in/);
+    } finally { server.close(); }
+});
+
+test('cli: a failed flow runs once more; passing then makes it flaky, rerun: false runs it once', async () => {
+    const cwd = mkdtempSync(`${tmpdir()}/tapcheck-rerun-`);
+    const server = createServer((q, s) => s.end('<title>t</title><main>hi</main>')).listen(0);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+    // Each run appends its name; flaky fails the first time only.
+    const flow = (name: string, fails: string, rerun = true) => writeFileSync(`${cwd}/${name}.flow.js`, `import { appendFileSync, readFileSync } from 'node:fs';
+export default { name: '${name}', rerun: ${rerun}, run: async (t) => {
+    await t.step('try', async () => { appendFileSync('log.txt', '${name}\\n'); if (${fails}) throw new Error('${name} broke'); });
+} };`);
+    flow('flaky', `readFileSync('log.txt', 'utf8').split('\\n').filter((l) => l === 'flaky').length === 1`);
+    flow('broken', 'true'); flow('once', 'true', false);
+    writeFileSync(`${cwd}/tapcheck.yml`, [`baseUrl: http://127.0.0.1:${port}`, 'flows: "*.flow.js"'].join('\n'));
+    try {
+        // spawn, not spawnSync: the server above answers from this process
+        const run = await new Promise<{ status: number | null; stdout: string }>((done) => {
+            const c = spawn(process.execPath, [resolve('src/cli.ts')], { cwd, env: { ...process.env, JEV: 'off', ONLY: 'flow' } });
+            let out = '';
+            c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+            c.on('close', (status) => done({ status, stdout: out }));
+        });
+        assert.equal(run.status, 1, run.stdout);
+        assert.deepEqual(readFileSync(`${cwd}/log.txt`, 'utf8').trim().split('\n').sort(), ['broken', 'broken', 'flaky', 'flaky', 'once']);
+        const dir = `${cwd}/.tapcheck/${readdirSync(`${cwd}/.tapcheck`).find((d) => d.startsWith('run-'))}`;
+        const found: Finding[] = JSON.parse(readFileSync(`${dir}/findings.json`, 'utf8'));
+        const of = (s: string) => found.filter((f) => f.suite === s).map((f) => `${f.status}: ${f.check}${f.detail ? ` ${f.detail}` : ''}`).sort();
+        assert.deepEqual(of('flow-flaky'), ['pass: try', 'warn: try flaky: failed, then passed when run again (flaky broke)']);
+        assert.deepEqual(of('flow-broken').map((x) => x.split(' ')[0]), ['fail:']); // the second run's finding, not both
+        assert.deepEqual(of('flow-once').map((x) => x.split(' ')[0]), ['fail:']);
+        assert.match(run.stdout, /failed: running it once more/);
     } finally { server.close(); }
 });
