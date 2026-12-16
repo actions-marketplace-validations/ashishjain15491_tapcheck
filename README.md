@@ -19,11 +19,11 @@ describes the app; one run writes one report.
 
 | Suite | Judged by | What it reports |
 |---|---|---|
-| `crawl` | code | 4xx/5xx and slow pages, console errors, broken images and links, unlabelled fields |
+| `crawl` | code | 4xx/5xx and slow pages, LCP and CLS (Core Web Vitals), console errors, broken images and links, unlabelled fields |
 | `contract` | code | failing or slow API calls (to the app's host and its subdomains, `api.<domain>` too), unparsable JSON, responses that changed shape |
 | `security` | code | missing headers, weak cookie flags, pages open when signed out (with `signedIn`, pages that still show it), CSRF, leaked secrets, new-tab links without `noopener` |
 | `a11y` | code | axe-core WCAG 2.2 A/AA violations, keyboard focus, page language |
-| `interact` | code | clicks every safe control: errors, controls that do nothing, broken dialogs and tables |
+| `interact` | code | clicks every safe control: errors, controls that do nothing, broken dialogs and tables, slow responses (INP) |
 | `audit` | code and Jev | the UI on desktop, dark mode, tablet and phone, and each menu and dialog it opens; inconsistent components and design tokens |
 | `code` | code | your own linters and checks (`gates:`) |
 | `flow-<name>` | code | your own journeys (`flows:`), one finding per step |

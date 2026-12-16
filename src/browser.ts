@@ -105,6 +105,36 @@ export const site = (u: string) => {
     const n = parts.length > 2 && parts.at(-1)!.length === 2 && /^(co|com|org|net|ac|gov|edu)$/.test(parts.at(-2)!) ? 3 : 2;
     return parts.slice(-n).join('.');
 };
+/**
+ * Core Web Vitals, as the browser reports them, for page.addInitScript: window.__tapcheckVitals keeps the page's LCP
+ * (ms), CLS (its worst session window: shifts less than 1 s apart, 5 s at most) and the slowest interaction (ms, for
+ * INP) so far. Measured in tapcheck's browser, not your users': lab numbers.
+ */
+// ponytail: INP as the slowest interaction, which it is below 50 interactions; the web-vitals package if that falls short.
+export const VITALS = () => {
+    const v = { lcp: 0, cls: 0, inp: 0 };
+    (window as any).__tapcheckVitals = v;
+    let win = 0, first = 0, last = 0;
+    const on = (type: string, fn: (e: any) => void, more = {}) => {
+        try { new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true, ...more }); } catch { /* not supported */ }
+    };
+    on('largest-contentful-paint', (e) => { v.lcp = e.startTime; });
+    on('layout-shift', (e) => {
+        if (e.hadRecentInput) return;
+        win = win && e.startTime - last < 1000 && e.startTime - first < 5000 ? win + e.value : (first = e.startTime, e.value);
+        last = e.startTime;
+        v.cls = Math.max(v.cls, win);
+    });
+    on('event', (e) => { if (e.interactionId) v.inp = Math.max(v.inp, e.duration); }, { durationThreshold: 16 });
+};
+/** A vital against its good and poor thresholds (web.dev's): pass when good, else a warning saying how far off. */
+export function vital(name: 'LCP' | 'CLS' | 'INP', value: number) {
+    const [good, poor] = { LCP: [2500, 4000], CLS: [0.1, 0.25], INP: [200, 500] }[name];
+    const show = (x: number) => (name === 'CLS' ? x.toFixed(2) : `${Math.round(x)} ms`);
+    return { check: `${name} under ${show(good)}`, status: value <= good ? 'pass' as const : 'warn' as const,
+        detail: `${show(value)}${value > poor ? ` (poor: above ${show(poor)})` : value > good ? ' (needs improvement)' : ''}` };
+}
+
 /** Text made safe to write into HTML, between tags or in a quoted attribute. */
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 48) || 'unlabelled';
