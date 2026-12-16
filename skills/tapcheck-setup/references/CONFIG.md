@@ -443,6 +443,7 @@ check off for the run. The sign-in browser of a `form` login doesn't get these s
 | `ONLY=crawl,a11y` | only these parts: part names or tags, comma-separated; `flow-*` style prefixes work |
 | `SKIP=jev` | take parts out again (contract, security and interact still bring their side's crawl) |
 | `PARALLEL=4` | run up to 4 flows of a side at once (overrides `parallel`); a `serial: true` flow runs alone |
+| `BASELINE=base/findings.json` | a fail or warning that earlier run (main's, say) already had, as bad or worse, is known: an info row reading `known: in the baseline (was …)` that doesn't fail the run; a new one, or a warning that is now a fail, still fails. A run folder works too; a missing file means every finding counts. Matched by suite, side, screen and check. This run's `findings.json` can be the next baseline |
 | `LIST=1` | print the parts and their tags, mark what would run, and exit |
 | `CHANGED=1` | of the chosen parts, only those whose files changed since each last passed (needs git) |
 | `CHANGED=origin/main` | of the chosen parts, only those whose files changed since the branch point with that git ref: QA for a pull request (needs the ref fetched) |

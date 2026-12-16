@@ -21,6 +21,8 @@
  *                                   request's own changes, with no state from earlier runs
  *   PARALLEL=4 tapcheck             run up to 4 flows of a side at once (default `parallel` in tapcheck.yml, or 1); a flow
  *                                   with `serial: true` runs alone; the suites still run one by one
+ *   BASELINE=base/findings.json tapcheck   a fail or warn that earlier run (main's, say) already had is known: an info
+ *                                   row that doesn't fail this run. A run folder works too
  *   LIST=1 tapcheck                 print the parts and their tags, mark what would run, and exit
  *   JEV=off tapcheck                skip the suites Jev judges (ux, usability) and audit's Jev looks; also skipped when there is no key
  *   JEV_BUDGET=0.5 tapcheck         the most to spend on Jev this run, in USD (default jev.budget, or 1)
@@ -61,7 +63,7 @@ import { coverage, hits } from './coverage.ts';
 import { routes } from './routes.ts';
 import * as jev from './jev.ts';
 import { loadFlows, runFlow } from './flow.ts';
-import { expected, findings, record, write } from './report.ts';
+import { expected, findings, knownFrom, record, write } from './report.ts';
 import { start as startStub } from './stub.ts';
 import * as code from './suites/code.ts';
 import * as crawl from './suites/crawl.ts';
@@ -278,10 +280,12 @@ try {
         record({ ...itemOf(p), suite: findingSuite(p), side: p.side, where: p.name, check: 'part ran', status: skip ? 'info' : 'fail',
             detail: `${skip ? `skipped (${skip})` : `not run (${notRun[p.name] ?? 'the run stopped before it'})`}.${hint}` });
     }
-    const { bySuite, fails } = write(dir, { base: cfg.baseUrl, started, note, recordings });
+    const known = knownFrom(process.env.BASELINE);
+    const { bySuite, fails } = write(dir, { base: cfg.baseUrl, started, note: [note, known].filter(Boolean).join(' · ') || undefined, recordings });
     console.log('');
     console.table(bySuite.map((b) => ({ suite: b.s, failing: b.fail, warnings: b.warn, passing: b.pass })));
     if (note) console.log(note);
+    if (known) console.log(known);
     const passed = mark(state, ran, findings, snapshot());
     for (const p of chosen) {
         if (p.name in skipped) { console.log(`  – ${p.name} (skipped: ${skipped[p.name]})`); continue; }

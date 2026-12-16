@@ -149,6 +149,7 @@ rerun until each check passes, or *"Verify this release"* with the release note 
 npx tapcheck                         # everything
 ONLY=a11y,security npx tapcheck      # some parts
 CHANGED=origin/main npx tapcheck     # only what this branch changed
+BASELINE=main-run npx tapcheck       # fail only on what main's run folder didn't already have
 ```
 
 **GitHub Action:** the job has to install what `app.start` needs first. It adds the report to the job summary,
@@ -165,6 +166,24 @@ uploads the run folder and fails the step when a check fails; inputs are in [act
     TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}   # optional
     TAPCHECK_EMAIL: ${{ secrets.TAPCHECK_EMAIL }}       # whatever your tapcheck.yml asks for
     TAPCHECK_PASSWORD: ${{ secrets.TAPCHECK_PASSWORD }}
+```
+
+A first run on a real app can list a lot. With `baseline`, the step fails only on findings that are new since main's
+run; the ones main already had are listed as known. This keeps main's `findings.json` in the Actions cache, which
+pull requests can read (save it from a full run, not one with `changed:`):
+
+```yaml
+- uses: actions/cache/restore@v6
+  with: { path: tapcheck-baseline.json, key: tapcheck-baseline-${{ github.sha }}, restore-keys: tapcheck-baseline- }
+- uses: ashishjain15491/tapcheck@v0.1.7
+  id: tapcheck
+  with:
+    baseline: tapcheck-baseline.json
+- if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.tapcheck.outputs.report-dir != '' }}
+  run: cp "${{ steps.tapcheck.outputs.report-dir }}/findings.json" tapcheck-baseline.json
+- if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.tapcheck.outputs.report-dir != '' }}
+  uses: actions/cache/save@v6
+  with: { path: tapcheck-baseline.json, key: tapcheck-baseline-${{ github.sha }} }
 ```
 
 **Docker:** the image has Node.js, Chromium and tapcheck but not your app's runtime, so start the app outside it and
@@ -187,7 +206,7 @@ Each run writes `.tapcheck/run-<time>/` (git-ignore it): `report.html` (click a 
 "plain ↔ marked" button, and a click opens a screenshot large), `REPORT.md` for a pull request (failures,
 warnings, skipped parts and the `expect:` matches), `findings.json` for tools and agents, and the screenshots and
 evidence. The exit code is 0 when no check fails, 1 when
-one does, and 2 when the run couldn't start.
+one does, and 2 when the run couldn't start; with `BASELINE`, a finding the baseline already had doesn't count.
 
 ## Jev and your data
 

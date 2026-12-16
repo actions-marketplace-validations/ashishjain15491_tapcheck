@@ -5,11 +5,12 @@
  * RECORD=1 also lists its videos and Playwright traces, per side and part. A run with verify flows (flows with an `item`)
  * opens with "Release verification": what the release claimed and what held, in a QA report's order.
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Recording } from './browser.ts';
 
 /** item: the release item a verify flow checks (its `item`), on each of that flow's findings. */
-export type Finding = { suite: string; side: string; where: string; check: string; status: 'pass' | 'fail' | 'warn' | 'info'; detail?: string; evidence?: string[]; item?: string };
+// `was`: a known finding's own status, kept so this run's findings.json can be the next run's baseline.
+export type Finding = { suite: string; side: string; where: string; check: string; status: 'pass' | 'fail' | 'warn' | 'info'; detail?: string; evidence?: string[]; item?: string; was?: 'fail' | 'warn' };
 export const findings: Finding[] = [];
 /** The check t.untested() records under: a verify flow's item that couldn't be checked in this run. */
 export const UNTESTED = 'not tested';
@@ -23,10 +24,47 @@ export function expected(f: Finding, rules: { match: RegExp; why: string }[]): F
     return rule ? { ...f, status: 'info', detail: `expected: ${rule.why} (was ${f.status}${f.detail ? `: ${f.detail}` : ''})` } : f;
 }
 
+const RANK = { fail: 2, warn: 1 } as const;
+const id = (f: Finding) => `${f.suite}\n${f.side}\n${f.where}\n${f.check}`;
+
+/**
+ * BASELINE: the findings of an earlier run (main's, say). A fail or warn the baseline already had, as bad or worse,
+ * is known: an info row that doesn't fail the run. A new one, or a warn that is now a fail, still fails. Returns how
+ * many of the baseline's fails and warns now pass.
+ */
+// ponytail: matched by suite, side, screen and check, not detail; one known fail there covers any number of them now.
+export function baseline(base: Finding[]) {
+    const had = new Map<string, number>();
+    for (const f of base) {
+        const st = f.was ?? f.status;
+        if (st === 'fail' || st === 'warn') had.set(id(f), Math.max(had.get(id(f)) ?? 0, RANK[st]));
+    }
+    const bad = new Set<string>();
+    findings.forEach((f, i) => {
+        if (f.status !== 'fail' && f.status !== 'warn') return;
+        bad.add(id(f));
+        if ((had.get(id(f)) ?? 0) >= RANK[f.status]) findings[i] = { ...f, status: 'info', was: f.status, detail: `known: in the baseline (was ${f.status}${f.detail ? `: ${f.detail}` : ''})` };
+    });
+    const passing = new Set(findings.filter((f) => f.status === 'pass').map(id));
+    return [...had.keys()].filter((k) => !bad.has(k) && passing.has(k)).length;
+}
+
+/** BASELINE=<findings.json or a run folder>: its fails and warns are known in this run. Says what it did, for the report. */
+export function knownFrom(at: string | undefined) {
+    if (!at) return undefined;
+    const file = existsSync(`${at}/findings.json`) ? `${at}/findings.json` : at;
+    let base: Finding[];
+    try { base = JSON.parse(readFileSync(file, 'utf8')); if (!Array.isArray(base)) throw new Error('not a list of findings'); }
+    catch (e) { return `No baseline read from ${at} (${(e as Error).message.split('\n')[0]}): every finding counts`; }
+    const fixed = baseline(base), known = findings.filter((f) => f.status === 'info' && f.was).length;
+    return `Baseline ${at}: ${known} known, ${fixed} fixed since`;
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const ORDER = { fail: 0, warn: 1, info: 2, pass: 3 } as const;
 const cell = (s: string) => s.replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' '); // a backslash first, so `a\|b` stays one cell
 const isExpected = (f: Finding) => f.status === 'info' && !!f.detail?.startsWith('expected:');
+const isKnown = (f: Finding) => f.status === 'info' && !!f.was;
 const MARKED = /(^|\/)marked-[^/]*\.png$|-where-[^/]*\.png$/;
 // Images tapcheck draws with marks of their own: a consistency sheet, a task's click path, an attention heatmap.
 const DRAWN = /(^|\/)(consistency-|clickstream-)[^/]*\.png$|-heatmap\.png$/;
@@ -79,8 +117,8 @@ export function write(dir: string, meta: { base: string; started: number; note?:
         const f = findings.filter((x) => key(x) === s);
         const n = (st: Finding['status']) => f.filter((x) => x.status === st).length;
         // A part with nothing but info rows checked nothing: skipped when one of them says so ("part ran"), else empty (a
-        // side with no tasks, say). A row an `expect` rule turned into info was checked.
-        const checked = f.some((x) => x.status !== 'info' || isExpected(x)), skipped = !checked && f.some((x) => x.check === 'part ran');
+        // side with no tasks, say). A row an `expect` rule or the baseline turned into info was checked.
+        const checked = f.some((x) => x.status !== 'info' || isExpected(x) || isKnown(x)), skipped = !checked && f.some((x) => x.check === 'part ran');
         return { s, pass: n('pass'), fail: n('fail'), warn: n('warn'), total: f.length, skipped, empty: !checked && !skipped };
     });
     const sorted = [...findings].sort((a, b) => ORDER[a.status] - ORDER[b.status] || key(a).localeCompare(key(b)) || a.where.localeCompare(b.where));
@@ -174,13 +212,14 @@ lb.addEventListener('click', () => lb.close());
     writeFileSync(`${dir}/report.html`, html);
 
     const ran = (f: Finding) => f.check === 'part ran' && f.status === 'info';
-    const others = sorted.filter((f) => f.status === 'info' && !isExpected(f) && !ran(f)).length;
+    const known = sorted.filter(isKnown).length, others = sorted.filter((f) => f.status === 'info' && !isExpected(f) && !isKnown(f) && !ran(f)).length;
     const line = (f: Finding) => `- **${key(f)}** · ${f.where} · ${f.check}${f.detail ? `: ${f.detail}` : ''}`;
     const md = [`# tapcheck · ${meta.base}`, '', `${when} · ${mins} min${meta.note ? ` · ${meta.note}` : ''}`, '', ...(verify?.md ?? []),
         '| Suite | Failing | Warnings | Passing |', '|---|---|---|---|', ...bySuite.map((b) => (b.empty ? `| ${b.s} | — | — | — nothing checked — |` : `| ${b.s} | ${b.fail} | ${b.warn} | ${b.pass} |`)), '',
         '## Failing', '', ...sorted.filter((f) => f.status === 'fail').map(line), '', '## Warnings', '', ...sorted.filter((f) => f.status === 'warn').map(line), '',
         ...(sorted.some(isExpected) ? ['## Expected', '', ...sorted.filter(isExpected).map(line), ''] : []),
         ...(sorted.some(ran) ? ['## Skipped', '', ...sorted.filter(ran).map(line), ''] : []),
+        ...(known ? [`${known} known finding${known === 1 ? '' : 's'}, already in the baseline, in report.html.`, ''] : []),
         ...(others ? [`${others} info row${others === 1 ? '' : 's'} in report.html.`, ''] : []),
         ...(recs.length ? ['## Recordings', '', ...recs.map((r) => `- ${r.side} · ${r.label}: ${[...r.videos.map(rel), ...(r.trace ? [`\`npx playwright show-trace ${r.trace}\``] : [])].join(' · ')}`), ''] : [])].join('\n');
     writeFileSync(`${dir}/REPORT.md`, md);

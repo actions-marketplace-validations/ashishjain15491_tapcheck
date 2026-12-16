@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Fail only on what's new.** `BASELINE=<findings.json or run folder>` (the Action's `baseline` input) compares the
+  run with an earlier one, main's say: a fail or warning the baseline already had, as bad or worse, becomes a known
+  info row and doesn't fail the run, so CI on a long first report can stay on. A new finding, or a warning that is now
+  a fail, still fails. Known findings keep their own status in findings.json, so each run can be the next baseline;
+  the README has a recipe that keeps main's in the Actions cache.
+
 ## 0.1.7 (2026-12-14)
 
 Safer on an app other people write to: the fixes from a security audit. Never-click now reads every name a control
