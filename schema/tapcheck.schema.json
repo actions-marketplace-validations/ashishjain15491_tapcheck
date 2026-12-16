@@ -191,7 +191,8 @@
                     "name": { "$ref": "#/definitions/text" },
                     "run": { "$ref": "#/definitions/text", "description": "Shell command, run from this file's folder." },
                     "timeout": { "description": "Seconds before the gate is stopped and fails.", "type": "number", "exclusiveMinimum": 0, "default": 600 },
-                    "warn": { "description": "true makes a non-zero exit a warning instead of a failure.", "type": "boolean", "default": false }
+                    "warn": { "description": "true makes a non-zero exit a warning instead of a failure.", "type": "boolean", "default": false },
+                    "rerun": { "description": "A failing gate runs once more; passing then makes it a flaky warning. false: no second run.", "type": "boolean", "default": true }
                 }
             },
             "default": []

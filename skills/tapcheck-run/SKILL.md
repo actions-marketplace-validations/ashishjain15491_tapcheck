@@ -100,6 +100,8 @@ Run the command in the foreground and give it time: a full run takes minutes (al
 The app's own log lines are mixed into the output; tapcheck's summary table and the list of parts are at the end.
 Exit code 0 means no failing finding, 1 at least one, 2 that the run could not start. With `BASELINE` set, a finding
 the baseline already had reads `known: …` and doesn't count: report the new ones first, then how many were known.
+A warning that starts `flaky:` is a gate or flow that failed, then passed when run again: report it as flaky, with
+the first failure, not as passing.
 
 - Ends with a `Report: <dir>/report.html` line: the run completed. Go to step 3.
 - Stops with `tapcheck: tapcheck.yml: <field> …`, "environment variable … is not set", "The app isn't answering" or

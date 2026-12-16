@@ -221,7 +221,8 @@ holds every request as sent. Run against test data, since screenshots show whate
   button that saves through script alone can't be told apart and is clicked. Run it against test data: a filter or toggle it clicks
   stays changed if the app saves it on the server. The saved session keeps only the sign-in, so what it clicks in the
   browser isn't carried into later parts.
-- Flows are your own code and may change data; leave them out with `SKIP=flow`.
+- Flows are your own code and may change data; leave them out with `SKIP=flow`. A flow that fails runs once more
+  (to tell a flaky one from a broken one) unless its export says `rerun: false`.
 - `RESET=1` (`app.reset`) and `interact.submit: true` only run when the app is local.
 - Signed-in sessions are saved under `.tapcheck`; keep it out of git and shared artifacts.
 - A run folder holds screenshots of the signed-in app and, in `<side>/network.json`, the first 400 characters of

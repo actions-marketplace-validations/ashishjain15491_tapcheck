@@ -12,7 +12,7 @@ const tmp = mkdtempSync(`${tmpdir()}/tapcheck-code-`);
 test('config: gates, routes, stub, flows and mail', () => {
     const c = check({ baseUrl: 'http://x', gates: [{ name: 'lint', run: 'true' }, { name: 'audit', run: 'false', warn: true, timeout: 5 }], routes: 'cat routes.json',
         security: { publicWrites: '^/webhooks/' }, stub: { rules: [{ host: 'API.example.com', method: 'post', path: '/v1/*', json: { ok: true } }] }, flows: 'flows/*.ts', mail: { mailpit: 'http://127.0.0.1:8025/' } }, tmp);
-    assert.deepEqual(c.gates, [{ name: 'lint', run: 'true', timeout: 600, warn: false }, { name: 'audit', run: 'false', timeout: 5, warn: true }]);
+    assert.deepEqual(c.gates, [{ name: 'lint', run: 'true', timeout: 600, warn: false, rerun: true }, { name: 'audit', run: 'false', timeout: 5, warn: true, rerun: true }]);
     assert.deepEqual([c.root, c.routes, c.flows, c.mail.mailpit, c.stub!.port], [tmp, 'cat routes.json', ['flows/*.ts'], 'http://127.0.0.1:8025', 8766]);
     assert.deepEqual(c.stub!.rules[0], { host: 'api.example.com', method: 'POST', path: '/v1/*', status: 200, json: { ok: true }, body: undefined, file: undefined, headers: {}, delayMs: 0 });
     assert.ok(c.security.publicWrites!.test('/webhooks/pay'));
@@ -23,6 +23,7 @@ test('config: gates, routes, stub, flows and mail', () => {
     bad({ gates: { lint: 'true' } }, /gates must be a list/);
     bad({ gates: [{ name: 'lint' }] }, /gates\[0\]\.run must be a non-empty string/);
     bad({ gates: [{ name: 'lint', run: 'true', timeout: 0 }] }, /gates\[0\]\.timeout must be a positive number/);
+    bad({ gates: [{ name: 'lint', run: 'true', rerun: 'no' }] }, /gates\[0\]\.rerun must be true or false/);
     bad({ routes: ['a'] }, /routes must be a non-empty string/);
     bad({ security: { publicWrites: '(' } }, /security\.publicWrites is not a valid regular expression/);
     bad({ stub: { port: 99999 } }, /stub\.port must be a port number/);
@@ -43,19 +44,25 @@ test('gates: pass, fail with the tail of the output, warn, timeout; code.json ke
         { name: 'warns', run: 'echo advisory; exit 1', warn: true },
         { name: 'hangs', run: 'echo started; sleep 30; echo never', timeout: 0.3 },
         { name: 'here', run: 'test -f marker.txt' },
+        { name: 'flaky', run: 'test -f flaky.txt || { touch flaky.txt; echo first; exit 1; }' },
+        { name: 'once', run: 'echo once | tee -a once.txt; exit 2', rerun: false },
     ] }, tmp);
     writeFileSync(`${tmp}/marker.txt`, ''); // gates run from the config file's folder
     const found: Omit<Finding, 'side'>[] = [];
     const t0 = Date.now();
     await code.run(cfg, tmp, (f) => { found.push(f); });
     assert.ok(Date.now() - t0 < 10_000, 'the hanging gate was stopped');
-    assert.deepEqual(found.map((f) => [f.check, f.status]), [['passes', 'pass'], ['fails', 'fail'], ['warns', 'warn'], ['hangs', 'fail'], ['here', 'pass']]);
+    assert.deepEqual(found.map((f) => [f.check, f.status]), [['passes', 'pass'], ['fails', 'fail'], ['warns', 'warn'], ['hangs', 'fail'], ['here', 'pass'], ['flaky', 'warn'], ['once', 'fail']]);
     assert.equal(found[0].detail, undefined);
-    assert.equal(found[1].detail, 'exit 3: line 4 ⏎ line 5 ⏎ line 6 ⏎ line 7 ⏎ line 8 ⏎ to stderr');
-    assert.equal(found[2].detail, 'exit 1: advisory');
+    // A failing gate runs once more; a timeout doesn't, nor a gate with rerun: false.
+    assert.equal(found[1].detail, 'exit 3: line 4 ⏎ line 5 ⏎ line 6 ⏎ line 7 ⏎ line 8 ⏎ to stderr (failed twice)');
+    assert.equal(found[2].detail, 'exit 1: advisory (failed twice)');
     assert.equal(found[3].detail, 'stopped after 0.3 s: started');
+    assert.equal(found[5].detail, 'flaky: failed, then passed when run again (exit 1: first)');
+    assert.deepEqual([found[6].detail, readFileSync(`${tmp}/once.txt`, 'utf8')], ['exit 2: once', 'once\n']);
     const log = JSON.parse(readFileSync(`${tmp}/code.json`, 'utf8'));
     assert.deepEqual([log.passes, log.fails.code, log.fails.out.split('\n')[0]], [{ code: 0, out: 'fine\n' }, 3, 'line 1']);
+    assert.deepEqual([log['flaky'].code, log['flaky (run again)'].code, 'hangs (run again)' in log], [1, 0, false]);
 });
 
 test('routes: every parameter style becomes a matcher', () => {

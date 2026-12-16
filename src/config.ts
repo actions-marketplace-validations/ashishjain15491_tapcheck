@@ -21,7 +21,7 @@ export const SUITES = ['crawl', 'contract', 'security', 'a11y', 'interact', 'aud
  * (a11y-customer, flow-checkout) is a key too; the CLI checks those once the flows are loaded. */
 export const CHANGE_KEYS: string[] = [...SUITES, 'code', 'flow'];
 /** A command from the project's own toolchain: exit 0 passes; `warn` makes a non-zero exit a warning. `timeout` in seconds. */
-export type Gate = { name: string; run: string; timeout: number; warn: boolean };
+export type Gate = { name: string; run: string; timeout: number; warn: boolean; rerun: boolean };
 /** One canned answer of the stub server (src/stub.ts). `path` is a glob, or a regular expression when it starts with ^. */
 export type StubRule = { host?: string; method?: string; path?: string; status: number; json?: unknown; body?: string; file?: string; headers: Record<string, string>; delayMs: number };
 /** One answer of the stub's DNS server. An MX value is "<priority> <host>" or just the host (priority 10). */
@@ -167,13 +167,14 @@ function tasks(v: unknown, field: string): Task[] {
 
 function gates(v: unknown): Gate[] {
     if (v === undefined) return [];
-    if (!Array.isArray(v)) fail('gates', 'must be a list of {name, run, timeout?, warn?}');
+    if (!Array.isArray(v)) fail('gates', 'must be a list of {name, run, timeout?, warn?, rerun?}');
     return v.map((g, i) => {
         const at = `gates[${i}]`;
-        if (!g || typeof g !== 'object') fail(at, 'must be {name, run, timeout?, warn?}');
+        if (!g || typeof g !== 'object') fail(at, 'must be {name, run, timeout?, warn?, rerun?}');
         const timeout = g.timeout ?? 600;
         if (typeof timeout !== 'number' || timeout <= 0) fail(`${at}.timeout`, 'must be a positive number of seconds');
-        return { name: str(g.name, `${at}.name`)!, run: str(g.run, `${at}.run`)!, timeout, warn: g.warn === true };
+        if (g.rerun !== undefined && typeof g.rerun !== 'boolean') fail(`${at}.rerun`, 'must be true or false');
+        return { name: str(g.name, `${at}.name`)!, run: str(g.run, `${at}.run`)!, timeout, warn: g.warn === true, rerun: g.rerun !== false };
     });
 }
 

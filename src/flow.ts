@@ -52,11 +52,13 @@ export { EMAIL, VISUAL } from './questions.ts';
 export type { Mark, MarkKind } from './browser.ts';
 /**
  * timeout: seconds the whole flow may take (default 3600); past it the flow fails and the run goes on.
+ * rerun: false keeps a failed flow from running again. By default it runs once more (screenshots under rerun/), and
+ *   passing then makes its failures flaky warnings; set it for a flow whose second run would repeat what it changed.
  * serial: with `parallel` above 1, this flow runs alone, after the flows before it end and before the ones after it start
  * (for a flow that changes data the others read, stub rules or the whole Mailpit inbox).
  * item: the release item this flow verifies, in the release note's words; it makes the flow a verify flow.
  */
-export type Flow = { name: string; side?: string; timeout?: number; serial?: boolean; item?: string; run: (t: T) => Promise<void> };
+export type Flow = { name: string; side?: string; timeout?: number; serial?: boolean; rerun?: boolean; item?: string; run: (t: T) => Promise<void> };
 /** A flow as loaded: its side settled and its part name. */
 export type Loaded = Required<Omit<Flow, 'item'>> & { item?: string; part: string };
 /** One message in Mailpit. headers: every header by name, as Mailpit spells it ("List-Unsubscribe"), each with its values. */
@@ -473,10 +475,11 @@ export async function loadFlows(cfg: Config): Promise<Loaded[]> {
             if (!cfg.sides.some((s) => s.name === side)) throw new Error(`${file}: side "${side}" isn't in sides (${cfg.sides.map((s) => s.name).join(', ')}).`);
             if (f.timeout !== undefined && !(Number.isFinite(f.timeout) && f.timeout > 0)) throw new Error(`${file}: timeout must be a number of seconds above 0.`);
             if (f.serial !== undefined && typeof f.serial !== 'boolean') throw new Error(`${file}: serial must be true or false.`);
+            if (f.rerun !== undefined && typeof f.rerun !== 'boolean') throw new Error(`${file}: rerun must be true or false.`);
             if (f.item !== undefined && (typeof f.item !== 'string' || !f.item.trim())) throw new Error(`${file}: item must be the release item this flow verifies, as text.`);
             const part = `flow-${slug(f.name).replace(/_/g, '-')}`;
             if (out.some((o) => o.part === part)) throw new Error(`${file}: another flow is already called "${f.name}" (part ${part}).`);
-            out.push({ name: f.name, side, timeout: f.timeout ?? 3600, serial: f.serial ?? false, item: f.item, run: f.run, part });
+            out.push({ name: f.name, side, timeout: f.timeout ?? 3600, serial: f.serial ?? false, rerun: f.rerun ?? true, item: f.item, run: f.run, part });
         }
     }
     return out;

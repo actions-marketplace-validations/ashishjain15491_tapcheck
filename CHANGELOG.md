@@ -7,6 +7,10 @@
   info row and doesn't fail the run, so CI on a long first report can stay on. A new finding, or a warning that is now
   a fail, still fails. Known findings keep their own status in findings.json, so each run can be the next baseline;
   the README has a recipe that keeps main's in the Actions cache.
+- **A flaky check is told from a broken one.** A gate or flow that fails runs once more: passing the second time
+  makes it a warning starting `flaky:` with the first failure, instead of a fail. A flow's second run keeps its
+  screenshots under `<side>/rerun/`. `rerun: false` on a gate or in a flow's export keeps it to one run, for a slow
+  gate or a flow whose second run would repeat what it changed. A gate that timed out isn't run again.
 
 ## 0.1.7 (2026-12-14)
 

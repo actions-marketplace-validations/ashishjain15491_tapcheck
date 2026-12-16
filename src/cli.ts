@@ -63,7 +63,7 @@ import { coverage, hits } from './coverage.ts';
 import { routes } from './routes.ts';
 import * as jev from './jev.ts';
 import { loadFlows, runFlow } from './flow.ts';
-import { expected, findings, knownFrom, record, write } from './report.ts';
+import { expected, findings, knownFrom, record, write, type Finding } from './report.ts';
 import { start as startStub } from './stub.ts';
 import * as code from './suites/code.ts';
 import * as crawl from './suites/crawl.ts';
@@ -240,10 +240,21 @@ try {
         const one = async (p: Part, rp: Run, together = false) => {
             if (jevOff && p.tags.includes('jev')) { console.log(`  ${p.suite}… skipped (${jevOff})`); skipped[p.name] = jevOff; return; }
             const flow = flows.find((f) => f.part === p.name);
-            const from = findings.length;
-            const e = await runPart(p, rp.record, () => (flow ? runFlow(flow, rp, stub?.url) : RUN[p.suite as keyof typeof RUN](rp)), together);
+            const from = findings.length, mine = (f: Finding) => f.suite === findingSuite(p) && f.side === p.side;
+            let e = await runPart(p, rp.record, () => (flow ? runFlow(flow, rp, stub?.url) : RUN[p.suite as keyof typeof RUN](rp)), together);
+            // A failed flow runs once more, its screenshots under rerun/ so the first run's stay: passing then makes the
+            // first run's failures flaky warnings; failing again, the second run's findings stand.
+            const failed = (at: number) => findings.slice(at).some((f) => mine(f) && f.status === 'fail');
+            if (flow?.rerun && failed(from) && !(e instanceof SessionExpired) && !(e instanceof jev.BudgetReached)) {
+                const first = findings.filter((f, i) => i >= from && mine(f));
+                for (let i = findings.length - 1; i >= from; i--) if (mine(findings[i])) findings.splice(i, 1);
+                const again = findings.length;
+                console.log(`  ${together ? `[${p.name}] ` : ''}failed: running it once more`);
+                e = await runPart(p, rp.record, () => runFlow(flow, { ...rp, dir: `${rp.dir}/rerun` }, stub?.url), together);
+                if (!failed(again)) for (const f of first.filter((x) => x.status === 'fail')) rp.record({ ...f, status: 'warn', detail: `flaky: failed, then passed when run again (${f.detail ?? 'no detail'})` });
+            }
             // MARK=1: what this part found with a plain screenshot (Jev's judgments, a failed step) gets the banner on it.
-            if (cfg.marks) await banners(rp, findings.slice(from).filter((f) => f.suite === findingSuite(p) && f.side === p.side)).catch(() => {});
+            if (cfg.marks) await banners(rp, findings.slice(from).filter(mine)).catch(() => {});
             if (e instanceof jev.BudgetReached) jevOff = 'Jev budget reached';
             if (e instanceof SessionExpired) expired = true;
         };
